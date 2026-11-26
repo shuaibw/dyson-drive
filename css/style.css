@@ -188,6 +188,27 @@ h2 {
 .sliders label { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .sliders input { flex: 1; max-width: 230px; accent-color: var(--gold); }
 
+/* ---------- co-op ---------- */
+#coop-secret {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  font: 700 14px var(--font);
+  letter-spacing: 0.04em;
+  color: var(--cream);
+  background: rgba(20, 11, 58, 0.85);
+  border: 1px solid rgba(150, 110, 255, 0.4);
+  border-radius: 9px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#coop-secret:focus { outline: 2px solid var(--cyan); outline-offset: 1px; }
+#coop-secret::placeholder { color: #8f82c4; font-weight: 600; }
+#coop-box .row { margin-top: 0; }
+#coop-box .btn.primary, #coop-box #btn-coop-cancel { margin-top: 8px; }
+[hidden] { display: none !important; }
+body.guest .host-only { display: none; }
+
 /* ---------- touch buttons ---------- */
 #touch { display: none; position: fixed; inset: auto 0 0 0; z-index: 5; pointer-events: none; }
 #touch button {

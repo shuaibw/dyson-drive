@@ -5,6 +5,8 @@
   const DOWN = Math.PI / 2;
 
   // One destructible module. Shares the target interface used by enemies (x, y, r, alive, damage).
+  const STATES = ['enter', 'fight', 'leave', 'dying'];
+
   class Part {
     constructor(boss, kind, ox, oy, r, hp, spr) {
       Object.assign(this, { boss, kind, ox, oy, r, hp, max: hp, spr, x: 0, y: -999, alive: true, shielded: false, flash: 0, cool: 0, st: 0, mode: 0, aim: DOWN, wait: 2 });
@@ -15,7 +17,9 @@
         if (b) { G.fx.sparks(b.x, b.y, 2, 'cyan', 150); G.audio.sfx('clink', b.x); }
         return true;
       }
-      this.hp -= d * this.boss.dmgMul; this.flash = 0.06;
+      this.flash = 0.06;
+      if (G.isGuest) return true; // the host decides damage
+      this.hp -= d * this.boss.dmgMul;
       G.multT = Math.max(G.multT, 1.2); // landing hits on a boss holds the multiplier
       this.boss.onPartHit(this, G);
       if (this.hp <= 0) { this.hp = 0; this.alive = false; this.boss.onPartDead(this, G); }
@@ -29,9 +33,33 @@
       this.parts = [];
     }
     get hpFrac() { let s = 0; for (const p of this.parts) s += p.hp; return s / this.total; }
-    seal() { this.total = this.parts.reduce((s, p) => s + p.max, 0); }
+    seal() {
+      // two ships hit harder, so co-op bosses are tougher
+      if (this.G.net) for (const p of this.parts) p.hp = p.max = Math.round(p.max * 1.7);
+      this.total = this.parts.reduce((s, p) => s + p.max, 0);
+    }
     place() { for (const p of this.parts) { p.x = this.x + p.ox; p.y = this.y + p.oy; p.flash -= this.G.simDt; } }
     onPartHit() {}
+
+    // --- co-op: host → guest state, and how the guest replays it ---
+    pack() {
+      const tu = this.turrets ? this.turrets.map((q) => [Math.round(q.aim * 100), q.mode, Math.round(q.st * 100)]) : 0;
+      return [this instanceof Dreadnought ? 1 : 0, Math.round(this.x), Math.round(this.y), this.phase, STATES.indexOf(this.state),
+        Math.round((this.spin || 0) * 100), this.parts.map((p) => Math.round(p.hp)), this.core.shielded ? 1 : 0, tu];
+    }
+    unpack(m) {
+      this.sx = this.x; this.sy = this.y; this.tx = m[1]; this.ty = m[2]; this.lt = 0;
+      this.phase = m[3]; this.state = STATES[m[4]]; if (this.spin !== undefined) this.spin = m[5] / 100;
+      this.parts.forEach((p, i) => { p.hp = m[6][i]; p.alive = p.hp > 0 && this.state !== 'dying'; });
+      this.core.shielded = !!m[7];
+      if (m[8]) this.turrets.forEach((q, i) => { q.aim = m[8][i][0] / 100; q.mode = m[8][i][1]; q.st = m[8][i][2] / 100; });
+    }
+    puppet(dt, G, step) {
+      this.t += dt; this.lt += dt / step;
+      const f = Math.min(this.lt, 1.25);
+      this.x = this.sx + (this.tx - this.sx) * f; this.y = this.sy + (this.ty - this.sy) * f;
+      this.place();
+    }
     retreat() { if (this.state === 'fight' || this.state === 'enter') this.state = 'leave'; }
 
     // Begin the death sequence. `scored` is false when the track ran out first.
@@ -40,8 +68,8 @@
       this.state = 'dying'; this.dyingT = 0; this.escaped = !scored;
       for (const p of this.parts) p.alive = false;
       G.clearBullets(true);
-      G.fx.stop(0.28); G.fx.shake(1); G.fx.chroma = 18; G.fx.flash = 0.7; G.fx.flashCol = '255,247,230';
-      G.audio.sfx('bigboom');
+      G.juice(1, 18, 0.28, 0.7);
+      G.cue('bigboom', this.x);
     }
 
     // Shared dying animation: chained blasts across the body, then one final detonation.
@@ -51,13 +79,11 @@
       if (this.boomT <= 0) {
         this.boomT = 0.1;
         const x = this.x + U.rand(-span, span), y = this.y + U.rand(-radius, radius);
-        G.fx.explode(x, y, U.rand(26, 60)); G.audio.sfx(Math.random() < 0.3 ? 'boomMed' : 'boom', x); G.fx.shake(0.25);
+        G.boom(x, y, U.rand(26, 60), null, Math.random() < 0.3 ? 'boomMed' : 'boom'); G.juice(0.25);
       }
       if (this.dyingT >= total) {
-        G.fx.explode(this.x, this.y, radius * 2.4, { ring: 'gold' });
-        for (let i = 0; i < 5; i++) G.fx.ring(this.x, this.y, 30, 380 + i * 130, 0.6 + i * 0.14, i % 2 ? 'magenta' : 'gold', 8);
-        G.fx.stop(0.2); G.fx.shake(1); G.fx.chroma = 26; G.fx.flash = 1; G.fx.flashCol = '255,247,230';
-        G.audio.sfx('hugeboom', this.x);
+        G.boom(this.x, this.y, radius * 2.4, 'final', 'hugeboom');
+        G.juice(1, 26, 0.2, 1);
         this.done = true;
         G.onBossDown(this);
       }
@@ -89,14 +115,13 @@
 
     onPartDead(p, G) {
       if (p === this.core) return this.destroy(G, true);
-      G.fx.explode(p.x, p.y, 44, { glow: 'cyan', spark: 'cyan', debris: '#35e6ff' });
-      G.audio.sfx('bigboom'); G.fx.shake(0.5); G.fx.stop(0.06);
+      G.boom(p.x, p.y, 44, 'cyan', 'bigboom'); G.juice(0.5, 0, 0.06);
       G.onKill(p.x, p.y, 600); G.dropCores(p.x, p.y, 4);
       if (!this.mirrors.some((m) => m.alive)) {
         this.phase = 2; this.core.shielded = false;
-        G.clearBullets(true); G.fx.shake(0.7); G.fx.chroma = 8;
+        G.clearBullets(true); G.juice(0.7, 8);
         G.banner('CORE EXPOSED', 'Pour it on', '#35e6ff', 1.8);
-        G.audio.sfx('phase');
+        G.cue('phase');
       }
     }
 
@@ -200,31 +225,30 @@
       for (const q of this.panels.concat(this.turrets)) {
         if (!q.alive) continue;
         q.alive = false; q.hp = 0;
-        G.fx.explode(q.x, q.y, 62); G.dropCores(q.x, q.y, 4);
+        G.boom(q.x, q.y, 62, null, 'bigboom'); G.dropCores(q.x, q.y, 4);
       }
       this.phase = 3; this.core.shielded = false;
-      G.clearBullets(true); G.fx.shake(0.9); G.fx.chroma = 12; G.fx.stop(0.12);
+      G.clearBullets(true); G.juice(0.9, 12, 0.12);
       G.bg.heatTarget = 1;
       G.banner('SUPERNOVA PROTOCOL', 'It is burning everything it has', '#ff4757', 2.2);
-      G.audio.sfx('bigboom', this.x); G.audio.sfx('alarm');
+      G.cue('bigboom', this.x); G.cue('alarm');
     }
 
     onPartDead(p, G) {
       if (p === this.core) return this.destroy(G, true);
-      G.fx.explode(p.x, p.y, 62, p.kind === 'panel' ? { glow: 'cyan', spark: 'cyan', debris: '#35e6ff' } : undefined);
-      G.audio.sfx('bigboom'); G.fx.shake(0.65); G.fx.stop(0.08);
+      G.boom(p.x, p.y, 62, p.kind === 'panel' ? 'cyan' : null, 'bigboom'); G.juice(0.65, 0, 0.08);
       G.onKill(p.x, p.y, 2500); G.dropCores(p.x, p.y, 8);
       if (this.phase === 1 && !this.panels.concat(this.turrets).some((q) => q.alive)) {
         this.phase = 2; this.core.shielded = false;
-        G.clearBullets(true); G.fx.shake(0.8); G.fx.chroma = 10;
+        G.clearBullets(true); G.juice(0.8, 10);
         G.banner('CORE EXPOSED', 'Shutters are open — hit the reactor', '#35e6ff', 2);
-        G.audio.sfx('phase');
+        G.cue('phase');
         G.addPickup('shield', this.x, this.y + 110);
       }
     }
 
     update(dt, G) {
-      const A = G.audio, p = G.player;
+      const A = G.audio;
       this.t += dt; this.cool -= dt;
       // The fight is paced to end with the music: damage ramps up in the final seconds.
       const left = G.director.fightLeft;
@@ -255,8 +279,9 @@
         if (!q.alive) continue;
         q.st += dt;
         if (q.mode === 0) {
+          const p = G.target(q.x, q.y);
           q.aim += U.angDiff(q.aim, Math.atan2(p.y - q.y, p.x - q.x)) * Math.min(1, dt * 3.5);
-          if (q.st > q.wait && A.ev.snare) { q.mode = 1; q.st = 0; A.sfx('warn', q.x); }
+          if (q.st > q.wait && A.ev.snare) { q.mode = 1; q.st = 0; G.cue('warn', q.x); }
         } else if (q.st > 0.5 && (A.ev.downbeat || q.st > A.period * 4.5)) {
           G.addBeam(q.x + Math.cos(q.aim) * 46, q.y + Math.sin(q.aim) * 46, q.aim, 30, 0.3, 40);
           q.mode = 0; q.st = 0; q.wait = A.period * U.rand(4, 8);

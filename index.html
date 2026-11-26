@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Dyson Drive</title>
-<link rel="stylesheet" href="css/style.css?v=7">
+<link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -32,6 +32,18 @@
         <button id="btn-synth" class="btn">Built-in synthwave</button>
       </div>
       <p class="hint">Drop an .mp3 / .opus / .webm anywhere on this page, or use the synth track to test right away.</p>
+    </div>
+
+    <div class="box" id="coop-box">
+      <h2>Co-op · 2 players online</h2>
+      <p id="coop-status" class="status">Both players type the same secret. One hosts, the other joins.</p>
+      <input id="coop-secret" type="text" maxlength="40" placeholder="Shared secret" autocomplete="off" spellcheck="false">
+      <div class="row" id="coop-pick">
+        <button id="btn-host" class="btn">Host</button>
+        <button id="btn-join" class="btn">Join</button>
+      </div>
+      <button id="btn-coop-launch" class="btn primary" hidden>▶ Launch co-op</button>
+      <button id="btn-coop-cancel" class="btn" hidden>Cancel</button>
     </div>
 
     <div class="box">
@@ -70,7 +82,7 @@
   <div class="panel small">
     <h1 class="mid">PAUSED</h1>
     <button class="btn primary" id="btn-resume">Resume</button>
-    <button class="btn" id="btn-restart">Restart run</button>
+    <button class="btn host-only" id="btn-restart">Restart run</button>
     <button class="btn" id="btn-menu">Main menu</button>
     <div class="sliders">
       <label>Music <input type="range" id="vol-music" min="0" max="100" value="85"></label>
@@ -86,8 +98,8 @@
     <h1 class="mid bad">SHIP LOST</h1>
     <p class="big" id="over-score">0</p>
     <p class="status" id="over-info"></p>
-    <button class="btn primary" id="btn-continue">Continue from checkpoint</button>
-    <button class="btn" id="btn-over-restart">Restart run</button>
+    <button class="btn primary host-only" id="btn-continue">Continue from checkpoint</button>
+    <button class="btn host-only" id="btn-over-restart">Restart run</button>
     <button class="btn" id="btn-over-menu">Main menu</button>
   </div>
 </section>
@@ -100,21 +112,22 @@
     <p class="rank" id="win-rank">A</p>
     <p class="big" id="win-score">0</p>
     <ul class="stats" id="win-stats"></ul>
-    <button class="btn primary" id="btn-win-restart">Fly again</button>
+    <button class="btn primary host-only" id="btn-win-restart">Fly again</button>
     <button class="btn" id="btn-win-menu">Main menu</button>
   </div>
 </section>
 
-<script src="js/config.js?v=7"></script>
-<script src="js/synth.js?v=7"></script>
-<script src="js/audio.js?v=7"></script>
-<script src="js/sprites.js?v=7"></script>
-<script src="js/fx.js?v=7"></script>
-<script src="js/background.js?v=7"></script>
-<script src="js/entities.js?v=7"></script>
-<script src="js/boss.js?v=7"></script>
-<script src="js/director.js?v=7"></script>
-<script src="js/hud.js?v=7"></script>
-<script src="js/main.js?v=7"></script>
+<script src="js/config.js?v=9"></script>
+<script src="js/synth.js?v=9"></script>
+<script src="js/audio.js?v=9"></script>
+<script src="js/sprites.js?v=9"></script>
+<script src="js/fx.js?v=9"></script>
+<script src="js/background.js?v=9"></script>
+<script src="js/entities.js?v=9"></script>
+<script src="js/boss.js?v=9"></script>
+<script src="js/director.js?v=9"></script>
+<script src="js/net.js?v=9"></script>
+<script src="js/hud.js?v=9"></script>
+<script src="js/main.js?v=9"></script>
 </body>
 </html>

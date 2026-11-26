@@ -75,6 +75,18 @@
         g.beginPath(); g.roundRect(W - 30 - i * 16, 81, 12, 5, 2.5); g.fill();
       }
 
+      // ---- co-op partner ----
+      const mate = G.remote;
+      if (mate) {
+        const blink = 0.6 + 0.4 * Math.sin(this.t * 10);
+        g.textAlign = 'right';
+        this.font(g, 800, 10, 2);
+        g.fillStyle = mate.dead ? `rgba(255,71,87,${blink})` : 'rgba(207,195,255,0.85)';
+        g.fillText(mate.dead ? 'PARTNER DOWN' : 'PARTNER', W - 16, 108);
+        this.bar(g, W - 106, 115, 90, 5, mate.hull / 100, P.orange, P.sun);
+        this.bar(g, W - 106, 126, 90, 4, mate.shield / 100, '#4a6fe0', P.cyan);
+      }
+
       // ---- boss bar ----
       const boss = G.boss;
       if (boss && boss.state !== 'leave' && !boss.done) {

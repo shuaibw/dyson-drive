@@ -103,12 +103,12 @@
       });
     }
 
-    // ---- player starfighter (nose up) ----
-    S.player = mk(72, 84, (g) => {
-      // swept magenta wings
-      tone(g, () => poly(g, sym([0, -8, 31, 16, 32, 27, 14, 22, 0, 26])), P.magenta, P.magentaD);
-      // violet tail fins
-      tone(g, () => poly(g, sym([0, 12, 13, 30, 12, 37, 0, 32])), P.violet, P.violetD);
+    // ---- player starfighters (nose up): magenta for player one, cyan for the co-op partner ----
+    const fighter = (wing, wingD, fin, finD) => mk(72, 84, (g) => {
+      // swept wings
+      tone(g, () => poly(g, sym([0, -8, 31, 16, 32, 27, 14, 22, 0, 26])), wing, wingD);
+      // tail fins
+      tone(g, () => poly(g, sym([0, 12, 13, 30, 12, 37, 0, 32])), fin, finD);
       // wing cannons
       for (const s of [-1, 1]) {
         rrect(g, s * 23 - 3, 2, 6, 22, 3, s < 0 ? P.gold : P.goldD);
@@ -117,7 +117,7 @@
       // fuselage
       tone(g, () => poly(g, sym([0, -38, 6, -24, 9, 4, 7, 28, 0, 33])), P.cream, P.creamD);
       // nose stripe
-      rrect(g, -1.5, -34, 3, 12, 1.5, P.magenta);
+      rrect(g, -1.5, -34, 3, 12, 1.5, wing);
       // cockpit
       const gr = g.createLinearGradient(0, -20, 0, 2);
       gr.addColorStop(0, '#d9fbff'); gr.addColorStop(0.5, P.cyan); gr.addColorStop(1, '#1689c9');
@@ -127,6 +127,8 @@
       rrect(g, -8, 27, 6, 8, 2, '#2a1766'); rrect(g, 2, 27, 6, 8, 2, '#1d0f4d');
       rrect(g, -7, 32, 4, 3, 1, P.cyan); rrect(g, 3, 32, 4, 3, 1, P.cyan);
     });
+    S.player = fighter(P.magenta, P.magentaD, P.violet, P.violetD);
+    S.player2 = fighter(P.teal, P.tealD, P.gold, P.goldD);
 
     S.wingman = mk(30, 32, (g) => {
       tone(g, () => poly(g, sym([0, -4, 12, 8, 11, 13, 0, 9])), P.cyan, P.teal);
@@ -326,6 +328,6 @@
     });
 
     // hit-flash silhouettes
-    for (const k of ['swarmer', 'interceptor', 'weaver', 'seeker', 'cruiser', 'turret', 'wardenCore', 'wardenMirror', 'dreadCore', 'dreadTurret', 'dreadPanel', 'player']) S[k + '_w'] = whiten(S[k]);
+    for (const k of ['swarmer', 'interceptor', 'weaver', 'seeker', 'cruiser', 'turret', 'wardenCore', 'wardenMirror', 'dreadCore', 'dreadTurret', 'dreadPanel', 'player', 'player2']) S[k + '_w'] = whiten(S[k]);
   };
 })();

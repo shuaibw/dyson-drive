@@ -7,27 +7,81 @@
   // =====================================================================
   // Player
   // =====================================================================
+  const REVIVE_R = 95, REVIVE_T = 2.5; // co-op: stay this close for this long to revive a partner
+
+  /*
+   * One ship. In co-op each browser owns its own ship (movement, shield, hull, hits) and
+   * shows the partner's as a "remote" copy that follows positions sent over the network.
+   * Both copies run the weapons code so each side sees the other's fire.
+   */
   class Player {
-    constructor(G) { this.G = G; this.reset(); }
+    constructor(G, idx, remote) { this.G = G; this.idx = idx || 0; this.remote = !!remote; this.reset(); }
 
     reset() {
+      const x = this.G.net ? W / 2 + (this.idx ? 70 : -70) : W / 2;
       Object.assign(this, {
-        x: W / 2, y: H - 150, vx: 0, vy: 0, bank: 0, t: 0,
+        x, y: H - 150, tx: x, ty: H - 150, vx: 0, vy: 0, bank: 0, t: 0,
         hull: 100, shield: 100, shieldDelay: 0, shieldFlash: 0, inv: 1.5,
         tier: 1, od: 0, odT: 0, odSfx: 0,
         dashT: 0, dashCd: 0, dvx: 0, dvy: 0,
-        fireT: 0, plasmaT: 0, missileT: 0, wingT: 0, dead: false,
+        fireT: 0, plasmaT: 0, missileT: 0, wingT: 0, dead: false, rev: 0, beamOn: false,
       });
-      this.wing = [{ x: W / 2 - 46, y: H - 130 }, { x: W / 2 + 46, y: H - 130 }];
+      this.wing = [{ x: x - 46, y: H - 130 }, { x: x + 46, y: H - 130 }];
     }
 
+    get sprite() { return this.idx ? 'player2' : 'player'; }
+
     update(dt, inp) {
-      if (this.dead) return;
       const G = this.G, fx = G.fx, A = G.audio;
       this.t += dt;
+      if (this.dead) { this.downed(dt); return; }
       this.inv -= dt; this.dashCd -= dt; this.shieldFlash = Math.max(0, this.shieldFlash - dt * 3);
 
-      // --- movement ---
+      const px = this.x;
+      if (this.remote) {
+        // partner's ship: ease toward the last position they reported
+        const k = Math.min(1, dt * 22);
+        this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k;
+        if (this.dashT > 0) fx.ghost(DS.SPR[this.sprite + '_w'], this.x, this.y, 0, 1, 0.22);
+      } else {
+        this.move(dt, inp);
+        // shield regeneration
+        this.shieldDelay -= dt;
+        if (this.shieldDelay <= 0 && this.shield < 100) this.shield = Math.min(100, this.shield + 8 * dt);
+      }
+      const bankT = dt > 0 ? U.clamp((this.x - px) / dt / 440, -1, 1) : 0;
+      this.bank += (bankT - this.bank) * Math.min(1, dt * 10);
+
+      this.weapons(dt);
+
+      // --- Solar Overdrive ---
+      if (!this.remote && inp.od && this.od >= 100 && this.odT <= 0) {
+        this.odT = 4.2; this.odSfx = 0.42;
+        A.setLoop(true);
+      }
+      if (this.odT > 0) {
+        if (!this.beamOn) {
+          this.beamOn = true;
+          A.sfx('beam', this.x);
+          fx.shake(0.5); fx.ring(this.x, this.y, 20, 220, 0.5, 'gold', 6);
+          if (!this.remote) { fx.flash = 0.4; fx.flashCol = '255,226,122'; }
+        }
+        if (!this.remote) {
+          this.odT -= dt; this.od = Math.max(0, (this.odT / 4.2) * 100);
+          this.odSfx -= dt;
+          if (this.odSfx <= 0 && !A.loopSrc) { this.odSfx = 0.42; A._synthSfx('beam'); } // only without samples
+          if (this.odT <= 0) A.setLoop(false);
+        }
+        fx.trauma = Math.max(fx.trauma, this.remote ? 0.12 : 0.22);
+        G.beamTick(dt, this);
+      } else this.beamOn = false;
+
+      // --- engine trail ---
+      for (const s of [-5, 5]) fx.glow(this.x + s, this.y + 36, U.rand(-12, 12), U.rand(180, 300), 0.22, 16 + A.pulse * 8, 'cyan');
+    }
+
+    move(dt, inp) {
+      const G = this.G, fx = G.fx;
       let mx = inp.mx, my = inp.my;
       const len = Math.hypot(mx, my);
       if (len > 1) { mx /= len; my /= len; }
@@ -36,13 +90,12 @@
         const dx = len > 0.1 ? mx : 0, dy = len > 0.1 ? my : -1, dl = Math.hypot(dx, dy) || 1;
         this.dvx = (dx / dl) * 1450; this.dvy = (dy / dl) * 1450;
         this.dashT = 0.15; this.dashCd = 0.85; this.inv = Math.max(this.inv, 0.42);
-        A.sfx('dash'); fx.ring(this.x, this.y, 12, 70, 0.25, 'cyan', 3);
+        G.audio.sfx('dash'); fx.ring(this.x, this.y, 12, 70, 0.25, 'cyan', 3);
       }
-      const px = this.x;
       if (this.dashT > 0) {
         this.dashT -= dt;
         this.x += this.dvx * dt; this.y += this.dvy * dt;
-        fx.ghost(DS.SPR.player_w, this.x, this.y, 0, 1, 0.22);
+        fx.ghost(DS.SPR[this.sprite + '_w'], this.x, this.y, 0, 1, 0.22);
       } else {
         const k = Math.min(1, dt * 18);
         this.vx += (mx * 440 - this.vx) * k; this.vy += (my * 440 - this.vy) * k;
@@ -50,27 +103,24 @@
       }
       this.x += inp.dragX; this.y += inp.dragY;
       this.x = U.clamp(this.x, 22, W - 22); this.y = U.clamp(this.y, 60, H - 34);
-      const bankT = dt > 0 ? U.clamp((this.x - px) / dt / 440, -1, 1) : 0;
-      this.bank += (bankT - this.bank) * Math.min(1, dt * 10);
+    }
 
-      // --- shield regeneration ---
-      this.shieldDelay -= dt;
-      if (this.shieldDelay <= 0 && this.shield < 100) this.shield = Math.min(100, this.shield + 8 * dt);
-
-      // --- weapons (auto-fire) ---
+    // Auto-fire. The partner's shots are silent so two ships don't double the noise.
+    weapons(dt) {
+      const G = this.G, A = G.audio, loud = !this.remote;
       this.fireT -= dt;
       if (this.fireT <= 0) {
         this.fireT += 0.1;
         G.pShot(this.x - 10, this.y - 26, 0, -1050, 1, 0);
         G.pShot(this.x + 10, this.y - 26, 0, -1050, 1, 0);
-        A.sfx('shoot', this.x);
+        if (loud) A.sfx('shoot', this.x);
       }
       if (this.tier >= 2) {
         this.plasmaT -= dt;
         if (this.plasmaT <= 0) {
           this.plasmaT += 0.15;
           for (const a of this.tier >= 4 ? [-0.38, -0.18, 0.18, 0.38] : [-0.2, 0.2]) G.pShot(this.x, this.y - 16, Math.sin(a) * 780, -Math.cos(a) * 780, 1.1, 1);
-          A.sfx('plasma', this.x);
+          if (loud) A.sfx('plasma', this.x);
         }
       }
       if (this.tier >= 3) {
@@ -79,7 +129,7 @@
           this.missileT += 0.5;
           G.pShot(this.x - 22, this.y + 4, -180, -260, 4, 2);
           G.pShot(this.x + 22, this.y + 4, 180, -260, 4, 2);
-          A.sfx('missile', this.x);
+          if (loud) A.sfx('missile', this.x);
         }
       }
       // wingman drones trail the ship and add their own lasers
@@ -91,29 +141,30 @@
         this.wingT -= dt;
         if (this.wingT <= 0) { this.wingT += 0.15; for (const w of this.wing) G.pShot(w.x, w.y - 12, 0, -980, 1, 0); }
       }
+    }
 
-      // --- Solar Overdrive ---
-      if (inp.od && this.od >= 100 && this.odT <= 0) {
-        this.odT = 4.2; this.odSfx = 0.42;
-        A.sfx('beam', this.x); A.setLoop(true);
-        fx.shake(0.5); fx.flash = 0.4; fx.flashCol = '255,226,122'; fx.ring(this.x, this.y, 20, 220, 0.5, 'gold', 6);
-      }
-      if (this.odT > 0) {
-        this.odT -= dt; this.od = Math.max(0, (this.odT / 4.2) * 100);
-        this.odSfx -= dt;
-        if (this.odSfx <= 0 && !A.loopSrc) { this.odSfx = 0.42; A._synthSfx('beam'); } // only without samples
-        if (this.odT <= 0) A.setLoop(false);
-        fx.trauma = Math.max(fx.trauma, 0.22);
-        G.beamTick(dt);
-      }
+    // Co-op only: a destroyed ship stays where it fell until the partner hovers nearby.
+    downed(dt) {
+      const G = this.G;
+      if (!G.net || this.remote) return; // the owner of a ship runs its revive timer
+      const o = G.remote;
+      const near = o && !o.dead && Math.hypot(o.x - this.x, o.y - this.y) < REVIVE_R;
+      this.rev = U.clamp(this.rev + (near ? dt / REVIVE_T : -dt * 0.4), 0, 1);
+      if (this.rev >= 1) this.revive();
+    }
 
-      // --- engine trail ---
-      for (const s of [-5, 5]) fx.glow(this.x + s, this.y + 36, U.rand(-12, 12), U.rand(180, 300), 0.22, 16 + A.pulse * 8, 'cyan');
+    revive() {
+      const G = this.G;
+      this.dead = false; this.rev = 0;
+      this.hull = 50; this.shield = 100; this.shieldDelay = 0; this.inv = 2.5; this.vx = this.vy = 0;
+      G.fx.ring(this.x, this.y, 20, 160, 0.5, 'mint', 6); G.fx.burst(this.x, this.y, 14, 'mint', 220, 0.6, 30);
+      G.audio.sfx('ready', this.x);
+      G.fx.text(this.x, this.y - 50, 'BACK ONLINE', '#5dffc3', 16, 1.2);
     }
 
     hit(dmg) {
       const G = this.G, fx = G.fx;
-      if (this.dead || this.inv > 0 || this.dashT > 0 || G.god) return false;
+      if (this.remote || this.dead || this.inv > 0 || this.dashT > 0 || G.god) return false;
       dmg *= G.diff.dmg;
       let hullDmg = dmg;
       if (this.shield > 0) { const s = Math.min(this.shield, dmg); this.shield -= s; hullDmg -= s; this.shieldFlash = 1; }
@@ -127,13 +178,33 @@
       }
       this.inv = 1.0; this.shieldDelay = 3.5;
       G.onPlayerHit();
-      if (this.hull <= 0) { this.hull = 0; this.dead = true; G.onPlayerDead(); }
+      if (this.hull <= 0) { this.hull = 0; this.dead = true; this.rev = 0; this.odT = 0; G.onPlayerDead(this); }
       return true;
     }
 
     draw(g) {
-      if (this.dead) return;
-      const G = this.G, A = G.audio, S = DS.SPR;
+      const G = this.G, A = G.audio, S = DS.SPR, spr = S[this.sprite];
+      if (this.dead) {
+        if (!G.net) return;
+        // downed: a flickering hull, the revive zone and how far along the revive is
+        const pu = 0.5 + 0.5 * Math.sin(this.t * 9);
+        g.globalAlpha = 0.25 + 0.4 * pu;
+        DS.blit(g, Math.floor(this.t * 6) % 2 ? spr : S[this.sprite + '_w'], this.x, this.y, 0.25, 1);
+        g.globalAlpha = 1;
+        g.setLineDash([8, 8]); g.lineDashOffset = -this.t * 30;
+        g.strokeStyle = `rgba(93,255,195,${0.35 + 0.3 * pu})`; g.lineWidth = 2;
+        g.beginPath(); g.arc(this.x, this.y, REVIVE_R, 0, TAU); g.stroke();
+        g.setLineDash([]);
+        if (this.rev > 0.01) {
+          g.strokeStyle = '#5dffc3'; g.lineWidth = 6; g.lineCap = 'round';
+          g.beginPath(); g.arc(this.x, this.y, 46, -Math.PI / 2, -Math.PI / 2 + TAU * this.rev); g.stroke();
+          g.lineCap = 'butt';
+        }
+        g.font = `800 11px ${DS.FONT}`; g.textAlign = 'center';
+        g.fillStyle = `rgba(93,255,195,${0.6 + 0.4 * pu})`;
+        g.fillText(this.remote ? 'HOLD HERE TO REVIVE' : 'SHIP DOWN', this.x, this.y - REVIVE_R - 8);
+        return;
+      }
       g.globalCompositeOperation = 'lighter';
       if (this.odT > 0) {
         // Overdrive beam: stacked translucent columns with a hot white core.
@@ -152,7 +223,7 @@
       if (this.tier >= 4) for (const w of this.wing) DS.blit(g, S.wingman, w.x, w.y, this.bank * 0.1);
       const blink = this.inv > 0 && this.dashT <= 0 && Math.floor(this.t * 22) % 2 === 0;
       g.globalAlpha = blink ? 0.4 : 1;
-      DS.blit(g, S.player, this.x, this.y, this.bank * 0.12, 1 - Math.abs(this.bank) * 0.2, 1);
+      DS.blit(g, spr, this.x, this.y, this.bank * 0.12, 1 - Math.abs(this.bank) * 0.2, 1);
       g.globalAlpha = 1;
 
       if (this.shield > 1 || this.shieldFlash > 0) {
@@ -160,7 +231,8 @@
         g.lineWidth = 2 + this.shieldFlash * 3;
         g.beginPath(); g.arc(this.x, this.y, 38 + this.shieldFlash * 6, 0, TAU); g.stroke();
       }
-      // focused hitbox
+      if (this.remote) return;
+      // focused hitbox (your own ship only)
       g.fillStyle = '#ff3d9a'; g.beginPath(); g.arc(this.x, this.y, 5, 0, TAU); g.fill();
       g.fillStyle = '#fff'; g.beginPath(); g.arc(this.x, this.y, 2.6, 0, TAU); g.fill();
     }
@@ -199,7 +271,7 @@
     interceptor: {
       init(e) { e.hx = e.hx || e.x; e.hy = e.hy || 200; e.state = 0; e.st = 0; e.stay = e.stay || 11; e.dv = 0; },
       update(e, dt, G) {
-        const A = G.audio, p = G.player;
+        const A = G.audio, p = G.target(e.x, e.y);
         e.st += dt;
         if (e.state === 0) {
           const k = Math.min(1, dt * 3);
@@ -259,7 +331,7 @@
     seeker: {
       init(e) { e.vx = 0; e.vy = 120; },
       update(e, dt, G) {
-        const p = G.player, A = G.audio, a = Math.atan2(p.y - e.y, p.x - e.x);
+        const p = G.target(e.x, e.y), A = G.audio, a = Math.atan2(p.y - e.y, p.x - e.x);
         e.vx += Math.cos(a) * 270 * dt; e.vy += Math.sin(a) * 270 * dt;
         const sp = Math.hypot(e.vx, e.vy), mx = (150 + A.pulse * 90) * G.diff.speed;
         if (sp > mx) { e.vx *= mx / sp; e.vy *= mx / sp; }
@@ -320,7 +392,7 @@
     turret: {
       init(e) { e.ty = e.ty || 74; e.state = 0; e.st = 0; e.shots = 0; e.maxShots = e.maxShots || 3; },
       update(e, dt, G) {
-        const A = G.audio, p = G.player;
+        const A = G.audio, p = G.target(e.x, e.y);
         e.st += dt;
         if (e.state === 0) {
           e.y += (e.ty - e.y) * Math.min(1, dt * 3);
@@ -359,12 +431,15 @@
     },
   };
 
+  const TYPE_LIST = Object.keys(TYPES);
+
   class Enemy {
     constructor(G, type, x, y, o) {
       const T = (this.T = TYPES[type]);
       this.type = type; this.x = x; this.y = y; this.t = 0; this.flash = 0; this.alive = true;
       this.rot = 0; this.sc = 1; this.cool = 0; this.ph = U.rand(0, TAU);
-      this.r = T.r; this.hullR = T.hull; this.hp = this.max = T.hp; this.threat = T.threat;
+      this.r = T.r; this.hullR = T.hull; this.hp = this.max = T.hp * (G.net ? 1.5 : 1); this.threat = T.threat;
+      this.light = T.hp <= 20; // dies outright when rammed
       if (o) Object.assign(this, o);
       BEH[type].init(this, G);
     }
@@ -374,19 +449,27 @@
       if (!this.alive) return false;
       const B = BEH[this.type];
       if (b && B.block) { const r = B.block(this, b, G); if (r === 1) return true; if (r === 2) return false; }
-      this.hp -= d; this.flash = 0.07;
+      this.flash = 0.07;
+      if (G.isGuest) return true; // the host decides damage; a guest only shows the hit
+      this.hp -= d;
       if (this.hp <= 0) this.kill(G, true);
       return true;
+    }
+
+    // Explosion, sound and shake — shown identically on both co-op screens.
+    boom(G) {
+      const big = this.hullR > 30;
+      G.fx.explode(this.x, this.y, this.hullR * 1.3, this.T.fx);
+      G.audio.sfx(big ? 'bigboom' : this.hullR >= 18 ? 'boomMed' : 'boom', this.x);
+      if (big) { G.fx.shake(0.55); G.fx.stop(0.07); } else G.fx.shake(0.08);
     }
 
     kill(G, scored) {
       if (!this.alive) return;
       this.alive = false;
-      const T = this.T, big = this.hullR > 30;
-      G.fx.explode(this.x, this.y, this.hullR * 1.3, T.fx);
-      G.audio.sfx(big ? 'bigboom' : this.hullR >= 18 ? 'boomMed' : 'boom', this.x);
-      if (big) { G.fx.shake(0.55); G.fx.stop(0.07); } else G.fx.shake(0.08);
-      if (scored) { G.onKill(this.x, this.y, T.score); G.dropCores(this.x, this.y, T.cores); if (big) G.dropBonus(this.x, this.y); }
+      this.boom(G);
+      G.emit(['k', this.id]);
+      if (scored) { G.onKill(this.x, this.y, this.T.score); G.dropCores(this.x, this.y, this.T.cores); if (this.hullR > 30) G.dropBonus(this.x, this.y); }
       const B = BEH[this.type];
       if (B.death) B.death(this, G);
     }
@@ -394,6 +477,26 @@
     update(dt, G) {
       this.t += dt; this.flash -= dt; this.cool -= dt;
       BEH[this.type].update(this, dt, G);
+    }
+
+    // --- co-op: what the host sends about this enemy, and how a guest replays it ---
+    pack() {
+      const a = this.type === 'cruiser' ? Math.round(this.sa * 100) : this.type === 'turret' ? this.state : 0;
+      const b = this.type === 'turret' ? Math.round(this.st * 100) : 0;
+      return [this.id, TYPE_LIST.indexOf(this.type), Math.round(this.x), Math.round(this.y), Math.round(this.rot * 100), a, b];
+    }
+    unpack(m) {
+      this.sx = this.x; this.sy = this.y; this.tx = m[2]; this.ty = m[3]; this.lt = 0;
+      this.rot = m[4] / 100;
+      if (this.type === 'cruiser') this.sa = m[5] / 100;
+      else if (this.type === 'turret') { this.state = m[5]; this.st = m[6] / 100; }
+    }
+    puppet(dt, G, step) {
+      this.t += dt; this.flash -= dt;
+      this.lt += dt / step;
+      const f = Math.min(this.lt, 1.25); // glide between updates, coast a little if one is late
+      this.x = this.sx + (this.tx - this.sx) * f; this.y = this.sy + (this.ty - this.sy) * f;
+      if (this.type === 'seeker') this.sc = 1 + G.audio.pulse * 0.12;
     }
 
     draw(g, G) {
@@ -477,10 +580,12 @@
   // =====================================================================
   const PICK_SPR = { core: 'core', weapon: 'pickWeapon', shield: 'pickShield', repair: 'pickRepair' };
 
+  const PICK_LIST = ['core', 'weapon', 'shield', 'repair'];
+
   class Pickup {
     constructor(type, x, y, vx, vy) { Object.assign(this, { type, x, y, vx: vx || 0, vy: vy || 0, t: 0 }); }
     update(dt, G) {
-      const p = G.player;
+      const p = G.target(this.x, this.y);
       this.t += dt;
       const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
       if (this.type === 'core') {
@@ -496,8 +601,19 @@
         this.y += 62 * dt; this.x += Math.cos(this.t * 2) * 26 * dt;
         this.x = U.clamp(this.x, 30, W - 30);
       }
-      if (d < (this.type === 'core' ? 26 : 36) && !p.dead) { G.collect(this); return false; }
+      // whoever touches it first gets it
+      const reach = this.type === 'core' ? 26 : 36;
+      for (const q of G.ships) {
+        if (!q.dead && Math.hypot(q.x - this.x, q.y - this.y) < reach) { G.collect(this, q); return false; }
+      }
       return this.y < H + 40;
+    }
+    pack() { return [this.id, PICK_LIST.indexOf(this.type), Math.round(this.x), Math.round(this.y)]; }
+    unpack(m) { this.sx = this.x; this.sy = this.y; this.tx = m[2]; this.ty = m[3]; this.lt = 0; }
+    puppet(dt, step) {
+      this.t += dt; this.lt += dt / step;
+      const f = Math.min(this.lt, 1.25);
+      this.x = this.sx + (this.tx - this.sx) * f; this.y = this.sy + (this.ty - this.sy) * f;
     }
     draw(g, G) {
       const S = DS.SPR;
@@ -513,18 +629,18 @@
   // Projectiles (plain objects in arrays owned by the game)
   // =====================================================================
   const E_KIND = { orb: { r: 6, spr: 'eOrb', dmg: 22 }, needle: { r: 4.5, spr: 'eNeedle', dmg: 22, rot: true }, big: { r: 11, spr: 'eBig', dmg: 30 } };
-  DS.E_KIND = E_KIND;
+  DS.E_KIND = E_KIND; DS.E_LIST = Object.keys(E_KIND);
 
   DS.updateEnemyBullets = function (G, dt) {
     const B = G.eb, p = G.player;
     let j = 0;
     for (let i = 0; i < B.length; i++) {
       const b = B[i];
-      if (b.dead) continue;
+      if (b.dead) { if (b.dead === true) G.bulletGone(b); continue; } // dead === 2: removed by the other side
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.x < -30 || b.x > W + 30 || b.y < -40 || b.y > H + 30) continue;
       const dx = b.x - p.x, dy = b.y - p.y, rr = b.r * 0.8 + 4.5;
-      if (dx * dx + dy * dy < rr * rr && p.hit(b.dmg)) { G.fx.sparks(b.x, b.y, 5, 'magenta', 200); continue; }
+      if (dx * dx + dy * dy < rr * rr && p.hit(b.dmg)) { G.fx.sparks(b.x, b.y, 5, 'magenta', 200); G.bulletGone(b); continue; }
       B[j++] = b;
     }
     B.length = j;
@@ -586,4 +702,5 @@
   };
 
   DS.Player = Player; DS.Enemy = Enemy; DS.Beam = Beam; DS.Flare = Flare; DS.Pickup = Pickup; DS.ENEMY_TYPES = TYPES;
+  DS.TYPE_LIST = TYPE_LIST; DS.PICK_LIST = PICK_LIST; DS.REVIVE_R = REVIVE_R;
 })();

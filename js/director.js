@@ -98,17 +98,17 @@
       } else if (s.kind === 'prelude') {
         G.dissolve(); G.canFire = false; G.magnet = true;
         G.addPickup('shield', W * 0.36, -30); G.addPickup('repair', W * 0.64, -30);
-        if (G.player.tier < 4) G.addPickup('weapon', W * 0.5, -70);
+        if (G.needWeapon()) G.addPickup('weapon', W * 0.5, -70);
       } else if (s.kind === 'midboss') {
         // The Warden's section opens three beats early so it lands exactly on the drop.
         G.dissolve();
         G.boss = new DS.Warden(G);
-        this.later(2.9, () => { G.fx.shake(0.8); G.fx.flash = 0.45; G.fx.flashCol = '255,197,49'; G.fx.chroma = 9; G.audio.sfx('bigboom'); });
+        this.later(2.9, () => { G.juice(0.8, 9, 0, 0.45, '255,197,49'); G.cue('bigboom'); });
       } else if (s.kind === 'boss') {
         G.dissolve();
         G.boss = new DS.Dreadnought(G);
-        G.fx.shake(0.6);
-      } else if (s.id === 'act3' && G.player.tier < 4) {
+        G.juice(0.6);
+      } else if (s.id === 'act3' && G.needWeapon()) {
         G.addPickup('weapon', W / 2, -30);
       }
     }
@@ -131,7 +131,7 @@
       }
 
       // guaranteed early upgrade so the first act teaches the weapon ladder
-      if (f > 0.075 && !this.flags.w1) { this.flags.w1 = true; if (G.player.tier < 2) G.addPickup('weapon', U.rand(200, W - 200), -30); }
+      if (f > 0.075 && !this.flags.w1) { this.flags.w1 = true; if (G.ships.some((q) => q.tier < 2)) G.addPickup('weapon', U.rand(200, W - 200), -30); }
 
       if (s.kind === 'waves') {
         this.waves(s);
@@ -182,7 +182,7 @@
       }
       if (L > 0.22 && !this.flags[s.id]) {
         this.flags[s.id] = true;
-        G.addPickup(G.player.tier < 4 ? 'weapon' : 'repair', W * 0.38, -30);
+        G.addPickup(G.needWeapon() ? 'weapon' : 'repair', W * 0.38, -30);
         G.addPickup('shield', W * 0.62, -30);
       }
     }
@@ -197,7 +197,7 @@
 
     prelude() {
       const G = this.G, A = G.audio;
-      if (A.ev.downbeat) { G.audio.sfx('alarm'); G.fx.flash = 0.22; G.fx.flashCol = '255,71,87'; }
+      if (A.ev.downbeat) { G.cue('alarm'); G.juice(0, 0, 0, 0.22, '255,71,87'); }
       G.bg.heatTarget = 0.5;
     }
 
@@ -224,7 +224,7 @@
           G.clearBullets(true);
           G.banner('SOLAR STORM', 'The reactor is charging — ride the gaps', '#35e6ff', 2.4);
           G.addPickup('shield', W * 0.36, -30);
-          G.addPickup(G.player.hull < 70 ? 'repair' : 'weapon', W * 0.64, -30);
+          G.addPickup(G.ships.some((q) => q.hull < 70) ? 'repair' : 'weapon', W * 0.64, -30);
         }
         // flare sweeps tighten as the charge builds
         if (A.ev.beat && this.lullCharge < 0.9 && A.beatIndex % 2 === 0) this.flareStep(this.lullCharge > 0.5 && this.sweepI % 2 === 0);

@@ -387,6 +387,12 @@
       this.hatPulse = Math.max(0, this.hatPulse - dt * 10);
       if (!this.ctx || !this.playing) return;
       if (this.synth) this.synth.update();
+      // If something outside the game pauses the track (a media key, the browser), restart it:
+      // the whole game runs on the music's clock and would otherwise freeze.
+      if (this.el && this.el.paused && !this.el.ended) {
+        this.stuck = (this.stuck || 0) + dt;
+        if (this.stuck > 0.3) { this.stuck = 0; this.el.play().catch(() => {}); }
+      }
       const t = this.time;
 
       this.an.getByteFrequencyData(this.freq);
