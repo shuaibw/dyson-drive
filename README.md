@@ -21,7 +21,7 @@ You can also load your own audio file from the start screen, or pick **Built-in 
 | Action | Keys |
 | --- | --- |
 | Fly (the ship fires automatically) | WASD / arrow keys, or drag with mouse / finger |
-| Dash (briefly invulnerable) | Space / Shift |
+| Dash (briefly invulnerable) | Space / Shift, or a quick left-click |
 | Overdrive beam (when charged) | E / right-click |
 | Pause | Esc / P |
 

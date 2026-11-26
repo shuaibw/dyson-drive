@@ -254,6 +254,7 @@
   const input = { mx: 0, my: 0, dash: false, od: false, dragX: 0, dragY: 0 };
   const keys = new Set();
   let dashQ = false, odQ = false, dragging = false, lastPX = 0, lastPY = 0, accX = 0, accY = 0, cssScale = 1;
+  let downT = 0, travel = 0; // to tell a quick left click (dash) from a drag (steer)
 
   function pollInput() {
     input.mx = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
@@ -289,16 +290,22 @@
     if (G.state !== 'playing') return;
     if (e.button === 2) { odQ = true; return; }
     dragging = true; lastPX = e.clientX; lastPY = e.clientY;
+    downT = performance.now(); travel = 0;
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     accX += (e.clientX - lastPX) / cssScale; accY += (e.clientY - lastPY) / cssScale;
+    travel += Math.abs(e.clientX - lastPX) + Math.abs(e.clientY - lastPY);
     lastPX = e.clientX; lastPY = e.clientY;
   });
-  const endDrag = () => { dragging = false; };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerup', (e) => {
+    // The left button steers while held and dragged, so only a quick click that
+    // barely moves counts as a dash.
+    if (dragging && e.pointerType === 'mouse' && e.button === 0 && travel < 8 && performance.now() - downT < 260 && G.state === 'playing') dashQ = true;
+    dragging = false;
+  });
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
 
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   $('t-dash').addEventListener('pointerdown', (e) => { e.preventDefault(); dashQ = true; });
