@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dyson Drive</title>
+<link rel="stylesheet" href="css/style.css?v=6">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Touch-only action buttons -->
+<div id="touch">
+  <button id="t-dash" aria-label="Dash">DASH</button>
+  <button id="t-od" aria-label="Overdrive">BEAM</button>
+  <button id="t-pause" aria-label="Pause">II</button>
+</div>
+
+<!-- START -->
+<section class="screen on" id="screen-start">
+  <div class="panel">
+    <p class="kicker">A music-synchronised megastructure shooter</p>
+    <h1>DYSON<span>DRIVE</span></h1>
+
+    <div class="box">
+      <h2>Soundtrack</h2>
+      <p id="track-status" class="status">Looking for the bundled track…</p>
+      <button id="btn-play" class="btn primary" disabled>▶ Launch</button>
+      <div class="row">
+        <label class="btn" for="file-input">Load audio file…</label>
+        <input id="file-input" type="file" accept="audio/*,video/webm,.opus,.mp3,.webm,.ogg,.wav,.m4a,.flac" hidden>
+        <button id="btn-synth" class="btn">Built-in synthwave</button>
+      </div>
+      <p class="hint">Drop an .mp3 / .opus / .webm anywhere on this page, or use the synth track to test right away.</p>
+    </div>
+
+    <div class="box">
+      <h2>Difficulty</h2>
+      <div class="seg" id="diff">
+        <button data-d="easy">Cadet</button>
+        <button data-d="normal" class="on">Pilot</button>
+        <button data-d="hard">Sundiver</button>
+      </div>
+    </div>
+
+    <div class="box controls">
+      <h2>Controls</h2>
+      <ul>
+        <li><b>WASD / Arrows</b> or <b>drag</b> — fly (auto-fire)</li>
+        <li><b>Space / Shift</b> — phase-shift dash (invulnerable)</li>
+        <li><b>E / Right-click</b> — Solar Overdrive beam when charged</li>
+        <li><b>Esc / P</b> — pause</li>
+      </ul>
+      <p class="hint">Kills that land on the beat raise the rhythm multiplier. Collect gold cores to charge Overdrive.</p>
+    </div>
+    <p class="hiscore" id="hiscore"></p>
+  </div>
+</section>
+
+<!-- LOADING -->
+<section class="screen" id="screen-load">
+  <div class="panel small">
+    <h2 id="load-text">Loading audio…</h2>
+    <div class="bar"><i id="load-bar"></i></div>
+  </div>
+</section>
+
+<!-- PAUSE -->
+<section class="screen" id="screen-pause">
+  <div class="panel small">
+    <h1 class="mid">PAUSED</h1>
+    <button class="btn primary" id="btn-resume">Resume</button>
+    <button class="btn" id="btn-restart">Restart run</button>
+    <button class="btn" id="btn-menu">Main menu</button>
+    <div class="sliders">
+      <label>Music <input type="range" id="vol-music" min="0" max="100" value="85"></label>
+      <label>Effects <input type="range" id="vol-sfx" min="0" max="100" value="55"></label>
+    </div>
+  </div>
+</section>
+
+<!-- GAME OVER -->
+<section class="screen" id="screen-over">
+  <div class="panel small">
+    <p class="kicker">Hull breached</p>
+    <h1 class="mid bad">SHIP LOST</h1>
+    <p class="big" id="over-score">0</p>
+    <p class="status" id="over-info"></p>
+    <button class="btn primary" id="btn-continue">Continue from checkpoint</button>
+    <button class="btn" id="btn-over-restart">Restart run</button>
+    <button class="btn" id="btn-over-menu">Main menu</button>
+  </div>
+</section>
+
+<!-- VICTORY -->
+<section class="screen" id="screen-win">
+  <div class="panel small">
+    <p class="kicker" id="win-kicker">Dreadnought destroyed</p>
+    <h1 class="mid">THE SUN IS OURS</h1>
+    <p class="rank" id="win-rank">A</p>
+    <p class="big" id="win-score">0</p>
+    <ul class="stats" id="win-stats"></ul>
+    <button class="btn primary" id="btn-win-restart">Fly again</button>
+    <button class="btn" id="btn-win-menu">Main menu</button>
+  </div>
+</section>
+
+<script src="js/config.js?v=6"></script>
+<script src="js/synth.js?v=6"></script>
+<script src="js/audio.js?v=6"></script>
+<script src="js/sprites.js?v=6"></script>
+<script src="js/fx.js?v=6"></script>
+<script src="js/background.js?v=6"></script>
+<script src="js/entities.js?v=6"></script>
+<script src="js/boss.js?v=6"></script>
+<script src="js/director.js?v=6"></script>
+<script src="js/hud.js?v=6"></script>
+<script src="js/main.js?v=6"></script>
+</body>
+</html>

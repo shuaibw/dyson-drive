@@ -1,0 +1,21 @@
+Sound effects in this folder are from three packs by Kenney (www.kenney.nl):
+  Sci-Fi Sounds 1.0, Digital Audio, Impact Sounds
+License: Creative Commons Zero (CC0) — http://creativecommons.org/publicdomain/zero/1.0/
+
+Each file was trimmed, faded, converted to mono 44.1 kHz WAV and peak-normalised to -1.5 dBFS.
+Per-sound playback gains live in SAMPLE_GAIN in js/audio.js.
+
+  shoot1-3    laserSmall_001/002/003        hit1-3      impactMetal_light_001/002/004
+  plasma      laserSmall_000                deflect1-2  impactGlass_light_001/003
+  missile     doorOpen_001                  boom1-2     explosionCrunch_000/002
+  eshot       laserRetro_002                boomMed     explosionCrunch_001
+  ering       phaserDown2                   boomBig     explosionCrunch_003
+  rail        laserLarge_004                boomHuge    explosionCrunch_004
+  hurt        impactPlate_heavy_001         thump       lowFrequency_explosion_001
+  punch       impactPunch_heavy_002         shield      forceField_002
+  dash        doorOpen_000                  beamStart   zap2
+  beamLoop    thrusterFire_001              flare       thrusterFire_003
+  pickup      powerUp7                      powerup     powerUp11
+  ready       powerUp12                     core        tone1
+  warn        twoTone1                      alarm       lowThreeTone
+  phase       lowDown
